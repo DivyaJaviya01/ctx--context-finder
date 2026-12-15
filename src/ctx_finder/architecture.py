@@ -1,5 +1,6 @@
 from pathlib import Path
-from typing import List, Tuple, Dict, Set, Optional
+from typing import Dict, List, Optional, Set, Tuple
+
 from ctx_finder.models import ArchitectureSignal, FileAnalysis
 
 # Minimum confidence threshold for emitting an architecture signal.
@@ -83,15 +84,15 @@ def detect_constraints(analyses: List[FileAnalysis]) -> Dict[str, Tuple[str, str
     Returns dict mapping system name -> (file_path, details).
     """
     constraints = {}
-    
+
     for a in analyses:
         path_lower = a.path.lower()
-        
+
         # Email provider
         if "email" in path_lower or "mailer" in path_lower or "sendgrid" in path_lower or "smtp" in path_lower:
             if "email" not in constraints:
                 constraints["Email System"] = (a.path, "Email sending logic or utilities observed.")
-                
+
         # Token utilities
         if "jwt" in path_lower or "token" in path_lower or "jwt_auth" in path_lower:
             if "token" not in constraints:
@@ -107,7 +108,7 @@ def detect_constraints(analyses: List[FileAnalysis]) -> Dict[str, Tuple[str, str
         if "storage" in path_lower or "upload" in path_lower or "s3" in path_lower or "blob" in path_lower:
             if "storage" not in constraints:
                 constraints["Storage System"] = (a.path, "File storage or upload utilities observed.")
-                
+
     return constraints
 
 def detect_file_entry_point(analysis: FileAnalysis, base_path: Path) -> Optional[Tuple[float, str]]:
@@ -117,11 +118,10 @@ def detect_file_entry_point(analysis: FileAnalysis, base_path: Path) -> Optional
     """
     confidence = 0.0
     reasons = []
-    
+
     # 1. Symbol checks
     symbol_names = {s.name for s in analysis.symbols}
-    symbol_types = {s.symbol_type for s in analysis.symbols}
-    
+
     if "main" in symbol_names:
         confidence += 40.0
         reasons.append("main() function")
@@ -131,10 +131,10 @@ def detect_file_entry_point(analysis: FileAnalysis, base_path: Path) -> Optional
     if "run" in symbol_names or "do_run" in symbol_names:
         confidence += 25.0
         reasons.append("run/do_run methods")
-    if any(t == "decorator" and s in {"command", "click", "typer"} for s, t in zip(symbol_names, symbol_types)):
+    if any(s.symbol_type == "decorator" and s.name in {"command", "click", "typer"} for s in analysis.symbols):
         confidence += 35.0
         reasons.append("CLI command decorator(s)")
-        
+
     # 2. Import checks
     import_names = {imp.lower() for imp in analysis.imports}
     if any(k in import_names for k in ["argparse", "fire", "click", "typer", "commander"]):

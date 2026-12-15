@@ -1,15 +1,23 @@
 import sys
-import typer
 from pathlib import Path
-from typing import Optional, List
-from ctx_finder.cache import CacheManager
-from ctx_finder.utils import analyze_repository, scan_repository_files, is_test_file
-from ctx_finder.ranker import rank_files
+from typing import List, Optional
+
+import typer
+
 from ctx_finder.architecture import detect_architecture, detect_constraints, detect_file_entry_point
-from ctx_finder.planner import generate_plan, evaluate_risks, generate_senior_guidance, generate_strategy, build_validate_report
-from ctx_finder.exporter import format_context_pack
+from ctx_finder.cache import CacheManager
 from ctx_finder.clipboard import copy_to_clipboard
+from ctx_finder.exporter import format_context_pack
 from ctx_finder.models import ContextPack
+from ctx_finder.planner import (
+    build_validate_report,
+    evaluate_risks,
+    generate_plan,
+    generate_senior_guidance,
+    generate_strategy,
+)
+from ctx_finder.ranker import rank_files
+from ctx_finder.utils import analyze_repository, is_test_file
 
 app = typer.Typer(help="Context Finder - The universal context layer for AI development.")
 
@@ -40,10 +48,16 @@ def get_analyses_and_cache(path: Optional[Path]) -> tuple[List, CacheManager, Pa
     if not base_path.exists():
         typer.echo(f"Error: Path '{base_path}' does not exist.", err=True)
         raise typer.Exit(code=1)
-    
+
     cache_mgr = CacheManager(base_path)
     analyses = analyze_repository(base_path, cache_mgr)
     return analyses, cache_mgr, base_path
+
+def _version_callback(value: bool):
+    if value:
+        from ctx_finder import __version__
+        typer.echo(f"ctx-finder {__version__}")
+        raise typer.Exit()
 
 @app.callback()
 def main(
@@ -52,7 +66,15 @@ def main(
         "--path",
         "-p",
         help="Directory to scan (defaults to current working directory)"
-    )
+    ),
+    version: bool = typer.Option(
+        False,
+        "--version",
+        "-V",
+        callback=_version_callback,
+        is_eager=True,
+        help="Show the version and exit.",
+    ),
 ):
     """
     Context Finder callback (handles global options like path).
@@ -76,7 +98,7 @@ def search(
     """
     analyses, cache_mgr, base_path = get_analyses_and_cache(path)
     matches = rank_files(analyses, query, base_path)
-    
+
     if not matches:
         typer.echo("No matches found.")
         return
@@ -86,7 +108,7 @@ def search(
     risks = evaluate_risks(matches)
     plan = generate_plan(matches, analyses)
     conventions = generate_senior_guidance(matches)
-    
+
     why_summary = f"Identified {len(matches)} files matching query '{query}'."
 
     pack = ContextPack(
@@ -116,7 +138,7 @@ def search(
     # Standard plain text CLI presentation
     typer.echo(f"Context Finder Search Results for: '{query}'")
     typer.echo("=" * 60)
-    
+
     core_matches = []
     test_matches = []
     for m in matches:
@@ -142,7 +164,7 @@ def search(
                 typer.echo(f"   - {exp}")
     else:
         typer.echo("  None identified.")
-    
+
     if arch_signals:
         typer.echo("\nPossible Architecture Signals:")
         for a in arch_signals:
@@ -167,32 +189,32 @@ def explain(
     """
     analyses, cache_mgr, base_path = get_analyses_and_cache(path)
     matches = rank_files(analyses, subsystem, base_path)
-    
+
     if not matches:
         typer.echo(f"No files found relating to subsystem '{subsystem}'.")
         return
 
     typer.echo(f"Subsystem Explanation: '{subsystem}'")
     typer.echo("=" * 60)
-    
+
     # Heuristically list entry points vs core logic
     entrypoints_list = []
     core = []
     tests = []
-    
+
     analysis_by_path = {a.path: a for a in analyses}
-    
+
     for m in matches:
         p_str = m.file_path.lower()
         if is_test_file(m.file_path):
             tests.append(m.file_path)
             continue
-            
+
         analysis = analysis_by_path.get(m.file_path)
         ep_detected = None
         if analysis:
             ep_detected = detect_file_entry_point(analysis, base_path)
-            
+
         if ep_detected:
             confidence, why = ep_detected
             entrypoints_list.append((m.file_path, confidence, why))
@@ -201,7 +223,7 @@ def explain(
                 entrypoints_list.append((m.file_path, 50.0, "Filename matches entry point naming conventions."))
             else:
                 core.append(m.file_path)
-            
+
     typer.echo("Entry Points:")
     if entrypoints_list:
         for ep, conf, why in entrypoints_list[:5]:
@@ -211,18 +233,18 @@ def explain(
             typer.echo(f"  {why}")
     else:
         typer.echo("  - None identified.")
-        
+
     typer.echo("\nCore Components:")
     for c in core[:5] if core else ["None identified."]:
         typer.echo(f"  - {c}")
-        
+
     typer.echo("\nAssociated Tests:")
     for t in tests[:5] if tests else ["None identified."]:
         typer.echo(f"  - {t}")
 
 def generate_subsystem_map(subsystem: str, matches: List, analyses: List, base_path: Path) -> str:
     from pathlib import Path
-    
+
     # 1. Separate files
     test_files = []
     non_test_matches = []
@@ -231,12 +253,12 @@ def generate_subsystem_map(subsystem: str, matches: List, analyses: List, base_p
             test_files.append(m.file_path)
         else:
             non_test_matches.append(m)
-            
+
     # 2. Find entry points among non_test_matches
     analysis_by_path = {a.path: a for a in analyses}
     entry_points = []
     other_core_files = []
-    
+
     for m in non_test_matches:
         analysis = analysis_by_path.get(m.file_path)
         ep = detect_file_entry_point(analysis, base_path) if analysis else None
@@ -244,15 +266,15 @@ def generate_subsystem_map(subsystem: str, matches: List, analyses: List, base_p
             entry_points.append((m.file_path, ep[0], ep[1]))
         else:
             other_core_files.append(m.file_path)
-            
+
     # 3. Build import dependency graph among all non-test matched files
     all_non_test_paths = [ep[0] for ep in entry_points] + other_core_files
-    
+
     adj = {path: [] for path in all_non_test_paths}
     in_degree = {path: 0 for path in all_non_test_paths}
-    
+
     why_reasons = []
-    
+
     for path1 in all_non_test_paths:
         a1 = analysis_by_path.get(path1)
         if not a1:
@@ -287,57 +309,57 @@ def generate_subsystem_map(subsystem: str, matches: List, analyses: List, base_p
     start_nodes = [n for n in all_non_test_paths if in_degree[n] == 0]
     if not start_nodes and all_non_test_paths:
         start_nodes = [ep[0] for ep in entry_points] if entry_points else [all_non_test_paths[0]]
-        
+
     core_flow = []
     for start in start_nodes:
         cand = dfs_longest_path(start, [start], {start})
         if len(cand) > len(core_flow):
             core_flow = cand
-            
+
     # We only show Core Flow if it has length >= 2
     if len(core_flow) < 2:
         core_flow = []
-        
+
     # 5. Supporting components are non-test paths not in core_flow and not in entry_points
     entry_point_paths = {ep[0] for ep in entry_points}
     supporting = [p for p in all_non_test_paths if p not in core_flow and p not in entry_point_paths]
-    
+
     # 6. Format the output
     # If no connections at all and no entry points, return the fallback
     if not entry_points and not core_flow and not why_reasons:
         return "No direct relationships confidently identified."
-        
+
     output = f"Relationship Map for Subsystem: '{subsystem}'\n"
     output += "=" * 60 + "\n\n"
-    
+
     if entry_points:
         output += "Entry Points:\n"
-        for ep, conf, why in entry_points:
+        for ep, _conf, why in entry_points:
             output += f"* {ep}\n  Why: {why}\n"
         output += "\n"
-        
+
     if core_flow:
         output += "Core Flow:\n"
         # Print using basenames
         basenames = [Path(p).name for p in core_flow]
         output += "\n  v\n".join(basenames) + "\n\n"
-        
+
     if supporting:
         output += "Supporting Components:\n"
         for p in supporting:
             output += f"* {Path(p).name}\n"
         output += "\n"
-        
+
     if test_files:
         output += "Tests:\n"
         for p in test_files:
             output += f"* {Path(p).name}\n"
         output += "\n"
-        
+
     if why_reasons:
         output += "Why:\n"
         output += "\n".join(why_reasons) + "\n"
-        
+
     return output.strip()
 
 @app.command(name="map")
@@ -349,22 +371,22 @@ def map_subsystem(
     Generate subsystem relationship maps.
     """
     analyses, cache_mgr, base_path = get_analyses_and_cache(path)
-    
+
     if subsystem:
         matches = rank_files(analyses, subsystem, base_path)
         if not matches:
             typer.echo(f"No files matching subsystem: '{subsystem}'")
             return
-        
+
         map_output = generate_subsystem_map(subsystem, matches, analyses, base_path)
         typer.echo(map_output)
         return
-        
+
     # Default folder-based repository map if no subsystem is provided
     files_to_map = [a.path for a in analyses]
     typer.echo("Repository Subsystem Map")
     typer.echo("=" * 60)
-    
+
     categories = {}
     for f in files_to_map:
         p = Path(f)
@@ -388,7 +410,7 @@ def plan(
     """
     analyses, cache_mgr, base_path = get_analyses_and_cache(path)
     matches = rank_files(analyses, query, base_path)
-    
+
     if not matches:
         typer.echo("No relevant files to plan for.")
         return
@@ -400,7 +422,7 @@ def plan(
 
     impl_plan = generate_plan(plan_matches, analyses)
     risks = evaluate_risks(matches)  # risk uses ALL matches (unfiltered) for accuracy
-    
+
     typer.echo(f"Implementation Plan for task: '{query}'")
     typer.echo("=" * 60)
     typer.echo(f"Complexity: {impl_plan.complexity}")
@@ -432,13 +454,13 @@ def risk(
     """
     analyses, cache_mgr, base_path = get_analyses_and_cache(path)
     matches = rank_files(analyses, query, base_path)
-    
+
     if not matches:
         typer.echo("No matching files found to evaluate risk.")
         return
 
     risks = evaluate_risks(matches)
-    
+
     typer.echo(f"Risk Evaluation for task: '{query}'")
     typer.echo("=" * 60)
     if not risks:
@@ -463,14 +485,14 @@ def strategy(
     """
     analyses, cache_mgr, base_path = get_analyses_and_cache(path)
     matches = rank_files(analyses, query, base_path)
-    
+
     if not matches:
         typer.echo("No matching files found.")
         return
 
     typer.echo(f"Recommended Strategy for task: '{query}'")
     typer.echo("=" * 60 + "\n")
-    
+
     strategy_output = generate_strategy(query, matches, analyses)
     typer.echo(strategy_output)
 
@@ -482,16 +504,16 @@ def rules(
     Infer repository conventions and architectural guidelines.
     """
     analyses, cache_mgr, base_path = get_analyses_and_cache(path)
-    
+
     all_names = [Path(a.path).stem.lower() for a in analyses]
-    
+
     typer.echo("Observed Repository Conventions")
     typer.echo("=" * 60)
-    
+
     has_controllers = any("controller" in n for n in all_names)
     has_services = any("service" in n for n in all_names)
     has_repositories = any("repository" in n or "repo" in n for n in all_names)
-    
+
     if has_controllers and has_services:
         typer.echo("* Controllers are thin: Route files delegate logic to dedicated service layers.")
         typer.echo("Avoid: Business logic inside controllers.")
@@ -500,7 +522,7 @@ def rules(
     if has_repositories:
         typer.echo("* Repository Pattern detected: Database calls are structured through repo files.")
         typer.echo("Avoid: Direct SQL or database connections in endpoints.")
-        
+
     test_files = [a.path for a in analyses if "test" in a.path.lower()]
     if test_files:
         typer.echo("* Tests mirror source: Test directory mirrors core file naming and packaging structure.")
@@ -578,13 +600,13 @@ def preprocess_args():
     args = sys.argv[1:]
     if not args:
         return
-        
-    if any(h in args for h in ["--help", "-h", "--install-completion", "--show-completion"]):
+
+    if any(h in args for h in ["--help", "-h", "--version", "-V", "--install-completion", "--show-completion"]):
         return
-        
+
     # Check if a known subcommand is present in the arguments
     has_subcommand = any(arg in SUBCOMMANDS for arg in args)
-    
+
     if not has_subcommand:
         # If no subcommand is specified, default to the search subcommand by inserting it at index 1.
         # Check to ensure we do not insert it multiple times.

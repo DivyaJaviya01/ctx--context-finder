@@ -6,6 +6,7 @@ Context Finder is a local CLI that helps developers identify the most relevant p
 
 Instead of letting AI explore your repository without direction, Context Finder helps you discover the right files, understand the surrounding architecture, identify risks, and prepare focused context you can actually trust.
 
+[![CI](https://github.com/DivyaJaviya01/ctx--context-finder/actions/workflows/ci.yml/badge.svg)](https://github.com/DivyaJaviya01/ctx--context-finder/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
@@ -292,6 +293,8 @@ git clone https://github.com/DivyaJaviya01/ctx--context-finder.git
 cd ctx--context-finder
 
 pip install -e .
+
+ctx --version
 ```
 
 ---
@@ -456,6 +459,8 @@ Before opening a pull request:
 5. Run the test suite.
 
 ```bash
+pip install -e ".[dev]"
+ruff check .
 pytest
 ```
 

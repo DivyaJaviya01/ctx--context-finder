@@ -1,5 +1,5 @@
-import pytest
 from typer.testing import CliRunner
+
 from ctx_finder.cli import app
 
 runner = CliRunner()

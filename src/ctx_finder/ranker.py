@@ -1,7 +1,9 @@
 from pathlib import Path
-from typing import List, Tuple, Dict, Set, Optional
-from ctx_finder.models import MatchResult, FileAnalysis, Symbol
-from ctx_finder.semantic import normalize_tokens, expand_query
+from typing import Dict, List, Optional
+
+from ctx_finder.models import FileAnalysis, MatchResult
+from ctx_finder.semantic import expand_query, normalize_tokens
+
 
 def rank_files(
     analyses: List[FileAnalysis],
@@ -13,13 +15,13 @@ def rank_files(
     """
     raw_query_tokens = normalize_tokens(query)
     expanded_tokens = expand_query(query)
-    
+
     if not raw_query_tokens:
         return []
 
     # Map file path to analyses for dependency checking
     path_to_analysis = {a.path: a for a in analyses}
-    
+
     # Pre-calculate module names for imports checking
     # e.g., "auth/jwt.py" -> module name "auth.jwt" or "jwt"
     file_modules: Dict[str, List[str]] = {}
@@ -35,7 +37,7 @@ def rank_files(
         file_modules[a.path] = modules
 
     results: List[MatchResult] = []
-    
+
     # Maximum possible score for 1 query token
     # exact filename (20) + exact symbol (15) + directory (3) + import (5) = 43
     max_score_per_token = 43.0
@@ -44,25 +46,25 @@ def rank_files(
     for a in analyses:
         score = 0.0
         explanations: List[str] = []
-        
+
         rel_path = Path(a.path)
         path_str = a.path.lower()
         stem_lower = rel_path.stem.lower()
-        
+
         # Basename stem tokens
         stem_tokens = normalize_tokens(rel_path.stem)
-        
+
         # Parent directory names
         parent_parts = [p.lower() for p in rel_path.parent.parts]
-        
+
         # Match Query Tokens
         matched_tokens = set()
-        
+
         # Check matching against expanded query tokens
         for q_tok in expanded_tokens:
             is_expanded = q_tok not in raw_query_tokens
             source_label = "expanded synonym" if is_expanded else "query token"
-            
+
             # 1. Filename matches
             if q_tok == stem_lower or q_tok in stem_tokens:
                 score += 20.0
@@ -72,7 +74,7 @@ def rank_files(
                 score += 10.0
                 matched_tokens.add(q_tok)
                 explanations.append(f"Substring match in filename for {source_label} '{q_tok}' (+10)")
-                
+
             # 2. Symbol matches
             symbol_exacts = []
             symbol_substrings = []
@@ -83,7 +85,7 @@ def rank_files(
                     symbol_exacts.append(sym.name)
                 elif q_tok in sym_name_lower:
                     symbol_substrings.append(sym.name)
-            
+
             if symbol_exacts:
                 score += 15.0
                 matched_tokens.add(q_tok)

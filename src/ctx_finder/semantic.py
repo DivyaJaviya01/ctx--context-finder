@@ -1,5 +1,5 @@
 import re
-from typing import List, Dict, Set
+from typing import Dict, List, Set
 
 TASK_STOPWORDS: Set[str] = {
     # task-action verbs (stripped before ranking/expansion)
@@ -47,7 +47,7 @@ def expand_query(query: str) -> List[str]:
     """
     normalized = normalize_tokens(query)
     expanded = list(normalized)
-    
+
     for token in normalized:
         # Check direct mapping
         if token in SEMANTIC_MAP:
@@ -62,5 +62,5 @@ def expand_query(query: str) -> List[str]:
                 for syn in synonyms:
                     if syn not in expanded:
                         expanded.append(syn)
-                        
+
     return expanded

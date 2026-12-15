@@ -1,8 +1,7 @@
-import pytest
-from pathlib import Path
-from ctx_finder.models import FileAnalysis, MatchResult, Symbol
 from ctx_finder.cli import generate_subsystem_map
+from ctx_finder.models import FileAnalysis, MatchResult, Symbol
 from ctx_finder.planner import generate_strategy
+
 
 def test_generate_subsystem_map_success(tmp_path):
     # Setup files and analyses to simulate Aider context subsystem
@@ -10,7 +9,7 @@ def test_generate_subsystem_map_success(tmp_path):
     # context_coder.py imports context_prompts
     # base_coder.py has no direct connection (supporting)
     # test_exceptions.py is a test file
-    
+
     analyses = [
         FileAnalysis(
             path="aider/commands.py",
@@ -45,7 +44,7 @@ def test_generate_subsystem_map_success(tmp_path):
             imports=[]
         )
     ]
-    
+
     matches = [
         MatchResult(file_path="aider/commands.py", score=80.0, confidence=90.0, explanations=[]),
         MatchResult(file_path="aider/coders/context_coder.py", score=75.0, confidence=85.0, explanations=[]),
@@ -53,14 +52,14 @@ def test_generate_subsystem_map_success(tmp_path):
         MatchResult(file_path="aider/coders/base_coder.py", score=60.0, confidence=70.0, explanations=[]),
         MatchResult(file_path="tests/basic/test_exceptions.py", score=40.0, confidence=50.0, explanations=[])
     ]
-    
+
     # Write a dummy run file for aider/commands.py so that entry point detection can check content
     commands_file = tmp_path / "aider/commands.py"
     commands_file.parent.mkdir(parents=True, exist_ok=True)
     commands_file.write_text('if __name__ == "__main__":\n    pass')
-    
+
     output = generate_subsystem_map("context", matches, analyses, tmp_path)
-    
+
     assert "Relationship Map for Subsystem: 'context'" in output
     assert "Entry Points:" in output
     assert "aider/commands.py" in output
@@ -85,7 +84,7 @@ def test_generate_subsystem_map_fallback(tmp_path):
         MatchResult(file_path="src/a.py", score=80.0, confidence=90.0, explanations=[]),
         MatchResult(file_path="src/b.py", score=75.0, confidence=85.0, explanations=[])
     ]
-    
+
     output = generate_subsystem_map("unknown", matches, analyses, tmp_path)
     assert output == "No direct relationships confidently identified."
 
@@ -99,9 +98,9 @@ def test_generate_strategy_provider_success():
         MatchResult(file_path="aider/openrouter.py", score=75.0, confidence=85.0, explanations=[]),
         MatchResult(file_path="tests/basic/test_models.py", score=50.0, confidence=60.0, explanations=[])
     ]
-    
+
     output = generate_strategy("add provider", matches, analyses)
-    
+
     assert "Existing Systems:" in output
     assert "[+] Provider-related components detected." in output
     assert "Relevant Files:" in output
@@ -124,7 +123,7 @@ def test_generate_strategy_fallback():
         MatchResult(file_path="src/a.py", score=80.0, confidence=90.0, explanations=[]),
         MatchResult(file_path="src/b.py", score=75.0, confidence=85.0, explanations=[])
     ]
-    
+
     output = generate_strategy("unknown task", matches, analyses)
     assert "Repository-specific guidance could not be confidently generated." in output
     assert "Confidence:\n50%" in output
@@ -133,11 +132,11 @@ def test_generate_strategy_fallback():
 def test_cli_options_before_query(tmp_path):
     import subprocess
     import sys
-    
+
     # Create a dummy file
     (tmp_path / "aider").mkdir(exist_ok=True)
     (tmp_path / "aider/models.py").write_text("def load_model(): pass")
-    
+
     # Run the cli script as a subprocess to test sys.argv preprocessing
     result = subprocess.run(
         [sys.executable, "src/ctx_finder/cli.py", "-e", "chatgpt", "provider", "-p", str(tmp_path)],

@@ -1,8 +1,9 @@
 import os
 from pathlib import Path
 from typing import List, Set
-from ctx_finder.models import FileAnalysis
+
 from ctx_finder.cache import CacheManager
+from ctx_finder.models import FileAnalysis
 from ctx_finder.parser import parse_file
 
 DEFAULT_IGNORE_DIRS: Set[str] = {
@@ -35,10 +36,10 @@ def scan_repository_files(base_path: Path, ignore_dirs: Set[str] = DEFAULT_IGNOR
     Skips ignored directories.
     """
     scanned_files: List[Path] = []
-    
+
     if not base_path.exists():
         return scanned_files
-        
+
     if base_path.is_file():
         if base_path.suffix.lower() in SUPPORTED_EXTENSIONS:
             scanned_files.append(base_path)
@@ -47,12 +48,12 @@ def scan_repository_files(base_path: Path, ignore_dirs: Set[str] = DEFAULT_IGNOR
     for root, dirs, files in os.walk(base_path):
         # Modifying dirs in-place to prevent os.walk from traversing ignored subdirectories
         dirs[:] = [d for d in dirs if d not in ignore_dirs]
-        
+
         for file in files:
             file_path = Path(root) / file
             if file_path.suffix.lower() in SUPPORTED_EXTENSIONS:
                 scanned_files.append(file_path)
-                
+
     return scanned_files
 
 def analyze_repository(base_path: Path, cache_mgr: CacheManager) -> List[FileAnalysis]:
@@ -60,11 +61,11 @@ def analyze_repository(base_path: Path, cache_mgr: CacheManager) -> List[FileAna
     Scan repository files and parse them using CacheManager for incremental analysis.
     """
     file_paths = scan_repository_files(base_path)
-    
+
     # Calculate current fingerprint
     fingerprint = cache_mgr.compute_fingerprint(file_paths)
     cached_fingerprint = cache_mgr.get_repo_fingerprint()
-    
+
     # Get active relative paths for stale cache purging
     active_rel_paths = []
     for p in file_paths:
@@ -81,20 +82,20 @@ def analyze_repository(base_path: Path, cache_mgr: CacheManager) -> List[FileAna
     if cached_fingerprint == fingerprint:
         # Load everything directly from database!
         return cache_mgr.get_all_cached_files()
-        
+
     # Otherwise, check files incrementally
     analyses: List[FileAnalysis] = []
     last_mtime = 0.0
-    
+
     for p in file_paths:
         analysis = parse_file(p, base_path, cache_mgr)
         analyses.append(analysis)
         if analysis.mtime > last_mtime:
             last_mtime = analysis.mtime
-            
+
     # Update repository fingerprint in cache
     cache_mgr.update_repo_fingerprint(fingerprint, len(file_paths), last_mtime)
-    
+
     return analyses
 
 def is_test_file(file_path: str) -> bool:

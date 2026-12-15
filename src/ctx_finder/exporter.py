@@ -1,4 +1,3 @@
-from typing import List
 from ctx_finder.models import ContextPack
 from ctx_finder.utils import is_test_file
 

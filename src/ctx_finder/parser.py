@@ -1,9 +1,10 @@
 import ast
 import re
 from pathlib import Path
-from typing import List, Set, Optional
-from ctx_finder.models import Symbol, FileAnalysis
+from typing import List, Optional
+
 from ctx_finder.cache import CacheManager
+from ctx_finder.models import FileAnalysis, Symbol
 
 EXTENSION_LANG_MAP = {
     ".py": "python",
@@ -24,7 +25,7 @@ def get_language(file_path: Path) -> Optional[str]:
 def parse_python_file(content: str, file_rel_path: str) -> tuple[List[Symbol], List[str]]:
     symbols: List[Symbol] = []
     imports: List[str] = []
-    
+
     try:
         tree = ast.parse(content)
     except SyntaxError:
@@ -51,10 +52,10 @@ def parse_python_file(content: str, file_rel_path: str) -> tuple[List[Symbol], L
                 line=node.lineno,
                 source=file_rel_path
             ))
-            
+
             old_class = self.current_class
             self.current_class = node.name
-            
+
             # Decorators on classes
             for dec in node.decorator_list:
                 dec_name = ""
@@ -74,7 +75,7 @@ def parse_python_file(content: str, file_rel_path: str) -> tuple[List[Symbol], L
                         line=dec.lineno,
                         source=file_rel_path
                     ))
-            
+
             self.generic_visit(node)
             self.current_class = old_class
 
@@ -87,19 +88,19 @@ def parse_python_file(content: str, file_rel_path: str) -> tuple[List[Symbol], L
         def process_function(self, node):
             is_method = self.current_class is not None
             sym_type = "method" if is_method else "function"
-            
+
             symbols.append(Symbol(
                 name=node.name,
                 symbol_type=sym_type,
                 line=node.lineno,
                 source=file_rel_path
             ))
-            
+
             # Check for routes or decorators
             for dec in node.decorator_list:
                 dec_name = ""
                 is_route = False
-                
+
                 # Check Name decorator: @route
                 if isinstance(dec, ast.Name):
                     dec_name = dec.id
@@ -116,7 +117,7 @@ def parse_python_file(content: str, file_rel_path: str) -> tuple[List[Symbol], L
                         # E.g. @router.get("/login") -> 'get' decorator, check parent router/route name
                         if isinstance(func.value, ast.Name) and "route" in func.value.id.lower():
                             is_route = True
-                            
+
                 if dec_name:
                     if "route" in dec_name.lower() or is_route:
                         symbols.append(Symbol(
@@ -132,7 +133,7 @@ def parse_python_file(content: str, file_rel_path: str) -> tuple[List[Symbol], L
                             line=dec.lineno,
                             source=file_rel_path
                         ))
-                        
+
             self.generic_visit(node)
 
     PythonASTVisitor().visit(tree)
@@ -141,9 +142,9 @@ def parse_python_file(content: str, file_rel_path: str) -> tuple[List[Symbol], L
 def parse_regex_file(content: str, language: str, file_rel_path: str) -> tuple[List[Symbol], List[str]]:
     symbols: List[Symbol] = []
     imports: List[str] = []
-    
+
     lines = content.splitlines()
-    
+
     # Regular expressions for different languages
     patterns = {
         "javascript": {
@@ -203,16 +204,16 @@ def parse_regex_file(content: str, language: str, file_rel_path: str) -> tuple[L
             "functions": [r"def\s+(\w+)"]
         }
     }
-    
+
     lang_patterns = patterns.get(language)
     if not lang_patterns:
         return symbols, imports
-        
+
     in_multiline_import_go = False
-    
+
     for idx, line in enumerate(lines, start=1):
         line_strip = line.strip()
-        
+
         # Handle Go multi-line import block
         if language == "go":
             if line_strip.startswith("import ("):
@@ -233,7 +234,7 @@ def parse_regex_file(content: str, language: str, file_rel_path: str) -> tuple[L
             m = re.search(pat, line)
             if m:
                 imports.append(m.group(1).strip())
-                
+
         # Check classes
         for pat in lang_patterns["classes"]:
             m = re.search(pat, line)
@@ -244,7 +245,7 @@ def parse_regex_file(content: str, language: str, file_rel_path: str) -> tuple[L
                     line=idx,
                     source=file_rel_path
                 ))
-                
+
         # Check functions/methods
         for pat in lang_patterns["functions"]:
             m = re.search(pat, line)
@@ -255,7 +256,7 @@ def parse_regex_file(content: str, language: str, file_rel_path: str) -> tuple[L
                     line=idx,
                     source=file_rel_path
                 ))
-                
+
     return symbols, imports
 
 def parse_file(file_path: Path, repo_root: Path, cache_mgr: Optional[CacheManager] = None) -> FileAnalysis:
@@ -264,7 +265,7 @@ def parse_file(file_path: Path, repo_root: Path, cache_mgr: Optional[CacheManage
     """
     abs_path = file_path.resolve()
     rel_path = str(abs_path.relative_to(repo_root.resolve())).replace("\\", "/")
-    
+
     try:
         stat = abs_path.stat()
         size = stat.st_size

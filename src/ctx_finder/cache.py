@@ -1,9 +1,11 @@
-import sqlite3
 import hashlib
 import json
+import sqlite3
 from pathlib import Path
-from typing import List, Dict, Optional, Tuple
-from ctx_finder.models import Symbol, FileAnalysis
+from typing import List, Optional
+
+from ctx_finder.models import FileAnalysis, Symbol
+
 
 class CacheManager:
     def __init__(self, repo_root: Path):
@@ -57,7 +59,7 @@ class CacheManager:
             return hashlib.sha256(raw_str.encode("utf-8")).hexdigest()
 
         rel_paths = sorted([str(p.relative_to(self.repo_root)).replace("\\", "/") for p in file_paths])
-        
+
         # Collect mtimes and counts
         mtimes = []
         for p in file_paths:
@@ -65,10 +67,10 @@ class CacheManager:
                 mtimes.append(p.stat().st_mtime)
             except OSError:
                 mtimes.append(0.0)
-                
+
         max_mtime = max(mtimes) if mtimes else 0.0
         file_count = len(file_paths)
-        
+
         raw_str = f"{self.repo_root}|{','.join(rel_paths)}|{file_count}|{max_mtime}"
         return hashlib.sha256(raw_str.encode("utf-8")).hexdigest()
 
@@ -102,16 +104,16 @@ class CacheManager:
                 "SELECT * FROM files WHERE path = ? AND size = ? AND mtime = ?",
                 (path_str, current_size, current_mtime)
             ).fetchone()
-            
+
             if not file_row:
                 return None
-                
+
             # Load symbols
             symbol_rows = conn.execute(
                 "SELECT name, symbol_type, line FROM symbols WHERE file_path = ?",
                 (path_str,)
             ).fetchall()
-            
+
             symbols = [
                 Symbol(
                     name=s["name"],
@@ -121,13 +123,13 @@ class CacheManager:
                 )
                 for s in symbol_rows
             ]
-            
+
             # Parse imports
             try:
                 imports = json.loads(file_row["imports"])
             except Exception:
                 imports = []
-                
+
             return FileAnalysis(
                 path=path_str,
                 language=file_row["language"],
@@ -145,7 +147,7 @@ class CacheManager:
         with self._get_connection() as conn:
             # Delete old symbols and file row
             conn.execute("DELETE FROM symbols WHERE file_path = ?", (path_str,))
-            
+
             # Save file metadata
             conn.execute(
                 """
@@ -160,7 +162,7 @@ class CacheManager:
                     json.dumps(analysis.imports)
                 )
             )
-            
+
             # Save symbols
             for sym in analysis.symbols:
                 conn.execute(
@@ -185,7 +187,7 @@ class CacheManager:
                     "SELECT name, symbol_type, line FROM symbols WHERE file_path = ?",
                     (path_str,)
                 ).fetchall()
-                
+
                 symbols = [
                     Symbol(
                         name=s["name"],
@@ -195,12 +197,12 @@ class CacheManager:
                     )
                     for s in symbol_rows
                 ]
-                
+
                 try:
                     imports = json.loads(r["imports"])
                 except Exception:
                     imports = []
-                    
+
                 analyses.append(
                     FileAnalysis(
                         path=path_str,

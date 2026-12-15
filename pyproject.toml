@@ -4,17 +4,40 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ctx-finder"
-version = "0.1.0"
-description = "Suggests codebase files relevant to AI coding assistant tasks."
+version = "1.0.0"
+description = "Find the right code context before asking AI to write code."
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Divya Javiya" }]
+keywords = ["ai", "llm", "context", "code-search", "cli", "developer-tools", "claude", "chatgpt"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development",
+    "Topic :: Utilities",
+]
 dependencies = [
     "typer>=0.9.0",
 ]
 
+[project.urls]
+Homepage = "https://github.com/DivyaJaviya01/ctx--context-finder"
+Repository = "https://github.com/DivyaJaviya01/ctx--context-finder"
+Issues = "https://github.com/DivyaJaviya01/ctx--context-finder/issues"
+
 [project.optional-dependencies]
 dev = [
     "pytest>=7.0.0",
+    "ruff>=0.6.0",
 ]
 
 [project.scripts]
@@ -22,3 +45,15 @@ ctx = "ctx_finder.cli:app"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+extend-exclude = ["test-repo"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E501", "B008", "UP006", "UP035", "UP045"]
