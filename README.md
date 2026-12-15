@@ -287,9 +287,9 @@ ctx export "task" chatgpt --copy
 ### From Source
 
 ```bash
-git clone https://divyajaviya01.github.io
+git clone https://github.com/DivyaJaviya01/ctx--context-finder.git
 
-cd context-finder
+cd ctx--context-finder
 
 pip install -e .
 ```
